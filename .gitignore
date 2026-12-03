@@ -1,0 +1,10 @@
+# Never publish live club data or its backups.
+club-fund-data.json
+club-fund-data.backup-*.json
+backups/
+
+# Local operating-system and editor files.
+.DS_Store
+Thumbs.db
+.vscode/
+

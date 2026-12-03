@@ -1,0 +1,977 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#112d4e">
+  <title>Fiftytwo Digital Staff Club</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .metric-grid{grid-template-columns:repeat(3,1fr)}
+    .type-icon.personal{background:#f1eaff;color:#6842a5}
+    .transaction-value.personal{color:#6842a5}
+    .badge.personal{background:#f1eaff;color:#6842a5}
+    .field-help{display:block;color:var(--muted);font-size:.75rem;font-weight:500;line-height:1.35}
+    .settlement-table{min-width:1450px}
+    .settlement-status{display:inline-flex;padding:6px 9px;border-radius:8px;font-size:.78rem;font-weight:800;white-space:nowrap}
+    .settlement-status.owed{background:#f1eaff;color:#6842a5}
+    .settlement-status.return{background:#fff0f0;color:#a12f2f}
+    .settlement-status.settled{background:#e5f8f1;color:#087958}
+    @media(max-width:1050px){.metric-grid{grid-template-columns:1fr 1fr}}
+    @media(max-width:760px){.metric-grid{grid-template-columns:1fr}}
+    .auth-screen{position:fixed;inset:0;z-index:100;background:linear-gradient(145deg,#0b233a,#174b73);display:grid;place-items:center;padding:20px;overflow:auto}
+    .auth-screen.hidden{display:none}.auth-card{width:min(520px,100%);background:#fff;border-radius:20px;padding:28px;box-shadow:0 30px 90px rgba(0,0,0,.28)}
+    .auth-card .brand{color:var(--navy);margin-bottom:24px}.auth-card .brand span{color:var(--muted)}.auth-panel{display:none}.auth-panel.active{display:block}.auth-panel h1{margin:0 0 8px;color:var(--navy)}.auth-panel>p{color:var(--muted);line-height:1.5}
+    .auth-actions{display:flex;gap:10px;margin-top:18px}.auth-message{min-height:1.3em;margin:12px 0 0;color:#a12f2f;font-weight:650}.user-chip{display:flex;align-items:center;gap:9px;background:#284b6c;padding:7px 11px;border-radius:11px}.user-chip strong,.user-chip small{display:block}.user-chip small{color:#bed0e1;font-size:.72rem}.top-actions .logout{color:#fff;border-color:#55728d}.admin-only[hidden]{display:none!important}.member-status{font-size:.75rem;font-weight:800;padding:5px 8px;border-radius:99px;background:#e5f8f1;color:#087958}.member-status.inactive{background:#eef1f4;color:#64717d}.security-note{border-left:5px solid #e9ad32}.source-fields{display:none}.source-fields.visible{display:grid}.audit-note{font-size:.8rem;color:var(--muted);margin:0}.member-card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    @media(max-width:760px){.user-chip{order:2}.top-actions .logout{order:2}.auth-card{padding:22px}.auth-actions{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand"><div class="brand-mark">52</div><div><strong>Fiftytwo Digital</strong><span>Staff Club Fund</span></div></div>
+      <div id="authLoading" class="auth-panel active"><h1>Open the shared club fund</h1><p>Connect the OneDrive-synced folder to load the latest users and fund data, or continue with data already saved on this device.</p><div class="auth-actions"><button id="authConnectBtn" class="button primary">Connect shared folder</button><button id="authContinueBtn" class="button secondary">Continue on this device</button></div></div>
+      <form id="adminSetupForm" class="auth-panel stack-form"><h1>Create the first Admin</h1><p>This one-time setup creates the initial administrator. The Admin can add the other club members afterward.</p><label>Initials<input id="setupInitials" required maxlength="10" placeholder="SMM"></label><label>Full name<input id="setupName" required maxlength="80"></label><label>Username<input id="setupUsername" required maxlength="40" autocomplete="username"></label><label>Password<input id="setupPassword" type="password" required minlength="8" autocomplete="new-password"></label><label>Confirm password<input id="setupPasswordConfirm" type="password" required minlength="8" autocomplete="new-password"></label><button class="button primary" type="submit">Create Admin</button></form>
+      <form id="loginForm" class="auth-panel stack-form"><h1>Sign in</h1><p>Use the username and password supplied by the Staff Club Admin.</p><label>Username<input id="loginUsername" required autocomplete="username"></label><label>Password<input id="loginPassword" type="password" required autocomplete="current-password"></label><button class="button primary" type="submit">Sign in</button><button id="loginConnectBtn" class="button secondary" type="button">Connect / reload shared folder</button></form>
+      <p id="authMessage" class="auth-message" role="alert"></p>
+      <p class="muted">Lightweight access control: anyone who can directly modify the HTML or JSON can bypass these roles.</p>
+    </div>
+  </div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">52</div>
+      <div><strong>Fiftytwo Digital</strong><span>Staff Club Fund</span></div>
+    </div>
+    <div class="top-actions">
+      <span id="syncStatus" class="sync-status" data-state="offline">Not connected</span>
+      <select id="activeMember" hidden aria-label="Current member"></select>
+      <div class="user-chip"><div><strong id="currentUserName">Not signed in</strong><small id="currentUserRole">—</small></div></div>
+      <button id="logoutBtn" class="button ghost logout">Sign out</button>
+      <button id="connectBtn" class="button secondary">Connect folder</button>
+    </div>
+  </header>
+
+  <nav class="nav" aria-label="Main navigation">
+    <button class="nav-item active" data-view="dashboard">Dashboard</button>
+    <button class="nav-item" data-view="transactions">Transactions</button>
+    <button class="nav-item" data-view="events">Events</button>
+    <button class="nav-item" data-view="reports">Reports</button>
+    <button class="nav-item" data-view="settings">Data & setup</button>
+    <button class="nav-item admin-only" data-view="members" hidden>Members</button>
+  </nav>
+
+  <main>
+    <section id="dashboardView" class="view active">
+      <div class="page-heading">
+        <div><p class="eyebrow">Fund overview</p><h1>Good stewardship, at a glance.</h1></div>
+        <button class="button primary" data-action="new-transaction">Add transaction</button>
+      </div>
+      <div class="metric-grid">
+        <article class="metric hero"><span>Overall fund balance</span><strong id="overallBalance">৳0</strong><small>Opening fund minus all expenses</small></article>
+        <article class="metric"><span>Accumulated fund</span><strong id="accumulatedFund">৳0</strong><small>Opening fund plus contributions</small></article>
+        <article class="metric"><span>Central fund available</span><strong id="centralBalance">৳0</strong><small>After advances, reimbursements and returns</small></article>
+        <article class="metric"><span>Advances held by members</span><strong id="unsettledTotal">৳0</strong><small>Advance minus spending and returns</small></article>
+        <article class="metric"><span>Personal claims due</span><strong id="claimTotal">৳0</strong><small>Personal expenses minus reimbursements</small></article>
+        <article class="metric"><span>Total expenses</span><strong id="expenseTotal">৳0</strong><small>Advance-funded and personal expenses</small></article>
+      </div>
+      <div class="dashboard-grid">
+        <article class="panel">
+          <div class="panel-title"><div><p class="eyebrow">By event</p><h2>Event balances</h2></div><button class="text-button" data-view-link="events">Manage events</button></div>
+          <div id="eventBalances" class="balance-list empty-state">No events yet.</div>
+        </article>
+        <article class="panel">
+          <div class="panel-title"><div><p class="eyebrow">Recent activity</p><h2>Latest transactions</h2></div><button class="text-button" data-view-link="transactions">View all</button></div>
+          <div id="recentTransactions" class="transaction-list empty-state">No transactions yet.</div>
+        </article>
+      </div>
+    </section>
+
+    <section id="transactionsView" class="view">
+      <div class="page-heading"><div><p class="eyebrow">Ledger</p><h1>Transactions</h1></div><button class="button primary" data-action="new-transaction">Add transaction</button></div>
+      <div class="filter-bar">
+        <label>Event<select id="filterEvent"></select></label>
+        <label>Member<select id="filterMember"></select></label>
+        <label>Type<select id="filterType"><option value="">All types</option><option value="Fund Contribution">Fund Contribution</option><option value="Cash IN">Cash IN — Club advance</option><option value="Cash OUT">Cash OUT — From advance</option><option value="Personal Expense">Personal Expense</option><option value="Reimbursement">Reimbursement</option><option value="Cash Return">Cash Return</option></select></label>
+        <label>From<input id="filterFrom" type="date"></label>
+        <label>To<input id="filterTo" type="date"></label>
+        <button id="clearFilters" class="button ghost">Clear</button>
+      </div>
+      <div class="table-card"><div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Member</th><th>Type</th><th>Remarks</th><th class="amount">Amount</th><th></th></tr></thead><tbody id="transactionRows"></tbody></table></div><div id="transactionEmpty" class="empty-state">No matching transactions.</div></div>
+    </section>
+
+    <section id="eventsView" class="view">
+      <div class="page-heading"><div><p class="eyebrow">Activity groups</p><h1>Events</h1></div><button id="newEventBtn" class="button primary">Create event</button></div>
+      <div id="eventCards" class="card-grid"></div>
+      <div id="eventEmpty" class="panel empty-state">No events yet. Create the first club event.</div>
+    </section>
+
+    <section id="reportsView" class="view">
+      <div class="page-heading"><div><p class="eyebrow">Accountability</p><h1>Member settlement</h1></div><div class="button-group"><button id="exportCsv" class="button secondary">Export CSV</button><button id="exportExcel" class="button secondary">Export Excel</button></div></div>
+      <div class="table-card"><div class="table-scroll"><table class="settlement-table"><thead><tr><th>Member</th><th class="amount">Fund contribution</th><th class="amount">Club advance</th><th class="amount">Spent from advance</th><th class="amount">Returned</th><th class="amount">Advance held</th><th class="amount">Paid personally</th><th class="amount">Reimbursed</th><th class="amount">Claim due</th><th>Net settlement</th></tr></thead><tbody id="memberRows"></tbody><tfoot id="memberTotals"></tfoot></table></div></div>
+      <article class="panel report-note"><h2>Fund contributions by source</h2><div id="contributionSourceSummary" class="balance-list"></div></article>
+      <article class="panel report-note"><h2>How settlement is calculated</h2><p><strong>Advance held</strong> is the club advance minus advance-funded expenses and returned cash. <strong>Claim due</strong> is personal expenses minus reimbursements. Net settlement offsets these amounts: the club pays the member when the claim is higher, or the member returns money when the unused advance is higher.</p></article>
+    </section>
+
+    <section id="settingsView" class="view">
+      <div class="page-heading"><div><p class="eyebrow">Portable data</p><h1>Data & setup</h1></div></div>
+      <div class="settings-grid">
+        <article class="panel"><h2>Fund setup</h2><form id="fundForm" class="stack-form"><label>Opening club fund (BDT)<input id="openingBalanceInput" type="number" min="0" step="0.01" required></label><label>Fund notes<textarea id="fundNotes" rows="3" placeholder="Optional source or period notes"></textarea></label><button class="button primary" type="submit">Save fund setup</button></form></article>
+        <article class="panel"><h2>Shared OneDrive folder</h2><p>Connect the folder containing this app. The app uses <code>club-fund-data.json</code> and stores previous versions under <code>backups</code>.</p><div class="stack-actions"><button id="settingsConnectBtn" class="button primary">Connect / change folder</button><button id="reloadBtn" class="button secondary">Reload latest data</button></div><p id="fileDetails" class="muted">No folder connected.</p></article>
+        <article class="panel"><h2>Manual transfer</h2><p>Use this fallback on browsers that do not support direct folder access.</p><div class="stack-actions"><button id="downloadJson" class="button secondary">Download data JSON</button><label class="button secondary file-button">Import data JSON<input id="importJson" type="file" accept="application/json,.json"></label></div></article>
+        <article class="panel warning-panel"><h2>OneDrive editing safety</h2><p>Before saving, the app reloads the current JSON and merges the latest event and transaction records. It then backs up the previous file. OneDrive can still create a conflict copy when two devices save at nearly the same instant, so wait for OneDrive to finish syncing before switching devices.</p></article>
+        <article class="panel"><h2>Change my password</h2><form id="changePasswordForm" class="stack-form"><label>Current password<input id="currentPassword" type="password" required autocomplete="current-password"></label><label>New password<input id="newPassword" type="password" required minlength="8" autocomplete="new-password"></label><label>Confirm new password<input id="confirmNewPassword" type="password" required minlength="8" autocomplete="new-password"></label><button class="button primary" type="submit">Change password</button></form></article>
+        <article class="panel security-note"><h2>Login security</h2><p>Passwords are salted and hashed in the shared JSON. This prevents casual password reading, but direct file editors can still change roles or password hashes because the app has no secure backend.</p></article>
+      </div>
+    </section>
+
+    <section id="membersView" class="view">
+      <div class="page-heading"><div><p class="eyebrow">Admin only</p><h1>Members & access</h1></div><button id="newMemberBtn" class="button primary">Add member</button></div>
+      <div id="memberCards" class="card-grid"></div>
+      <div id="memberEmpty" class="panel empty-state">No members have been configured.</div>
+    </section>
+  </main>
+
+  <dialog id="transactionDialog">
+    <form id="transactionForm" class="dialog-form">
+      <div class="dialog-heading"><div><p class="eyebrow">Ledger entry</p><h2 id="transactionDialogTitle">Add transaction</h2></div><button type="button" class="icon-button" data-close="transactionDialog" aria-label="Close">×</button></div>
+      <input id="transactionId" type="hidden">
+      <div class="form-grid">
+        <label>Date<input id="transactionDate" type="date" required></label>
+        <label>Event<select id="transactionEvent" required></select></label>
+        <label>Responsible member<select id="transactionMember" required></select></label>
+        <label>Type<select id="transactionType" required><option value="Fund Contribution">Fund Contribution — Money added to club fund</option><option value="Cash IN">Cash IN — Club advance received</option><option value="Cash OUT">Cash OUT — Expense from advance</option><option value="Personal Expense">Personal Expense — Paid with own money</option><option value="Reimbursement">Reimbursement — Club repaid member</option><option value="Cash Return">Cash Return — Unused advance returned</option></select><small id="typeHelp" class="field-help"></small></label>
+        <div id="contributionSourceFields" class="source-fields full form-grid"><label>Contribution source<select id="contributionSource"><option>Staff Club Bank A/C</option><option>Previous Staff Club Committee</option><option>Company Bank A/C</option><option>Staff Club Member</option></select></label><label id="contributorMemberLabel">Contributing member<select id="contributorMember"></select></label></div>
+        <label>Amount (BDT)<input id="transactionAmount" type="number" min="0.01" step="0.01" required></label>
+        <label class="full">Description / remarks<textarea id="transactionDescription" rows="3" required maxlength="300"></textarea></label>
+      </div>
+      <p class="audit-note">The signed-in user is recorded automatically for audit history.</p>
+      <p id="transactionError" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="button ghost" data-close="transactionDialog">Cancel</button><button type="submit" class="button primary">Save transaction</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="memberDialog">
+    <form id="memberForm" class="dialog-form">
+      <div class="dialog-heading"><div><p class="eyebrow">Access account</p><h2 id="memberDialogTitle">Add member</h2></div><button type="button" class="icon-button" data-close="memberDialog" aria-label="Close">×</button></div>
+      <input id="memberId" type="hidden">
+      <div class="form-grid"><label>Initials<input id="memberInitials" required maxlength="10" placeholder="NMM"></label><label>Full name<input id="memberDisplayName" required maxlength="80"></label><label>Username<input id="memberUsername" required maxlength="40" autocomplete="off"></label><label>Role<select id="memberRole"><option value="user">Normal User</option><option value="admin">Admin</option></select></label><label class="full">Temporary / new password<input id="memberPassword" type="password" minlength="8" autocomplete="new-password"><small class="field-help">Required for a new member. Leave blank while editing to keep the existing password.</small></label></div>
+      <p id="memberError" class="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button ghost" data-close="memberDialog">Cancel</button><button type="submit" class="button primary">Save member</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="eventDialog">
+    <form id="eventForm" class="dialog-form">
+      <div class="dialog-heading"><div><p class="eyebrow">Club activity</p><h2 id="eventDialogTitle">Create event</h2></div><button type="button" class="icon-button" data-close="eventDialog" aria-label="Close">×</button></div>
+      <input id="eventId" type="hidden">
+      <div class="form-grid">
+        <label>Event name<input id="eventName" required maxlength="80"></label>
+        <label>Category<input id="eventCategory" list="categorySuggestions" required maxlength="50"><datalist id="categorySuggestions"><option>Tour</option><option>Indoor Event</option><option>Outdoor Event</option><option>Dinner</option><option>Lunch</option></datalist></label>
+        <label>Date<input id="eventDate" type="date" required></label>
+        <label class="full">Notes<textarea id="eventNotes" rows="3" maxlength="300"></textarea></label>
+      </div>
+      <p id="eventError" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="button ghost" data-close="eventDialog">Cancel</button><button type="submit" class="button primary">Save event</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>
+"use strict";
+
+const LEGACY_MEMBERS = ["SMM", "NMM", "ASC", "AIJ", "MRR"];
+const CONTRIBUTION_SOURCES = ["Staff Club Bank A/C", "Previous Staff Club Committee", "Company Bank A/C", "Staff Club Member"];
+const TX_TYPES = ["Fund Contribution", "Cash IN", "Cash OUT", "Personal Expense", "Reimbursement", "Cash Return"];
+const TYPE_HELP = {
+  "Fund Contribution": "New money added permanently to the accumulated club fund. Select the member who contributed or recorded it; no event is required.",
+  "Cash IN": "Club advance received by the selected member for this event.",
+  "Cash OUT": "Expense paid from a club advance already held by the member.",
+  "Personal Expense": "Expense paid using the member’s own money; creates a claim against the club.",
+  "Reimbursement": "Club fund payment that settles all or part of the member’s personal claim.",
+  "Cash Return": "Unused club advance returned by the member to the central fund."
+};
+const DATA_FILE = "club-fund-data.json";
+const APP_VERSION = 5;
+const $ = (id) => document.getElementById(id);
+const nowIso = () => new Date().toISOString();
+const today = () => new Date().toLocaleDateString("en-CA");
+const uid = (prefix) => `${prefix}_${Date.now().toString(36)}_${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
+const money = new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", maximumFractionDigits: 2 });
+const fmtMoney = (value) => money.format(Number(value) || 0).replace("BDT", "৳");
+const fmtDate = (value) => value ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(`${value}T00:00:00`)) : "—";
+const esc = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char]);
+
+let state = defaultData();
+let directoryHandle = null;
+let saveChain = Promise.resolve();
+let toastTimer;
+let localDataLoaded = false;
+let currentUser = null;
+let authReady = false;
+
+function defaultData() {
+  return {
+    schemaVersion: APP_VERSION,
+    clubName: "Fiftytwo Digital Staff Club",
+    revision: 0,
+    openingBalance: 0,
+    fundNotes: "",
+    settingsRevision: 0,
+    settingsUpdatedAt: nowIso(),
+    users: [],
+    events: [],
+    transactions: [],
+    updatedAt: nowIso(),
+    lastEditedBy: LEGACY_MEMBERS[0]
+  };
+}
+
+function activeEvents(data = state) { return data.events.filter((item) => !item.deletedAt); }
+function activeTransactions(data = state) { return data.transactions.filter((item) => !item.deletedAt); }
+function activeUsers(data = state) { return (data.users || []).filter((item) => !item.deletedAt && item.active !== false); }
+function eventById(id) { return state.events.find((item) => item.id === id); }
+function memberName() { return currentUser?.initials || $("activeMember").value || LEGACY_MEMBERS[0]; }
+function isAdmin() { return currentUser?.role === "admin"; }
+function memberNames() {
+  return [...new Set([...activeUsers().map((user) => user.initials), ...activeTransactions().map((tx) => tx.member), ...LEGACY_MEMBERS])].filter(Boolean).sort();
+}
+function typeClass(type) { return type === "Personal Expense" ? "personal" : ["Fund Contribution", "Cash IN", "Cash Return"].includes(type) ? "in" : "out"; }
+function settlementText(value) {
+  if (Math.abs(value) < 0.005) return { label: "Settled", className: "settled" };
+  return value > 0
+    ? { label: `Club owes ${fmtMoney(value)}`, className: "owed" }
+    : { label: `Member returns ${fmtMoney(Math.abs(value))}`, className: "return" };
+}
+
+function setStatus(text, status = "offline") {
+  $("syncStatus").textContent = text;
+  $("syncStatus").dataset.state = status;
+}
+
+function toast(message, isError = false) {
+  clearTimeout(toastTimer);
+  $("toast").textContent = message;
+  $("toast").className = `toast show${isError ? " error" : ""}`;
+  toastTimer = setTimeout(() => $("toast").className = "toast", 3200);
+}
+
+function parseData(value) {
+  if (!value || typeof value !== "object") throw new Error("The selected file does not contain valid club data.");
+  const output = { ...defaultData(), ...value };
+  output.openingBalance = Number(output.openingBalance) || 0;
+  output.events = Array.isArray(output.events) ? output.events : [];
+  output.transactions = Array.isArray(output.transactions) ? output.transactions : [];
+  output.users = Array.isArray(output.users) ? output.users : [];
+  return output;
+}
+
+function recordTime(record) { return Date.parse(record.updatedAt || record.deletedAt || 0) || 0; }
+function mergeRecords(left = [], right = []) {
+  const merged = new Map();
+  [...left, ...right].forEach((record) => {
+    if (!record?.id) return;
+    const current = merged.get(record.id);
+    if (!current || recordTime(record) >= recordTime(current)) merged.set(record.id, record);
+  });
+  return [...merged.values()];
+}
+
+function mergeData(latest, local) {
+  latest = parseData(latest);
+  local = parseData(local);
+  const localSettingsRevision = Number(local.settingsRevision) || 0;
+  const latestSettingsRevision = Number(latest.settingsRevision) || 0;
+  const localSettingsNewer = localSettingsRevision > latestSettingsRevision ||
+    (localSettingsRevision === latestSettingsRevision && Date.parse(local.settingsUpdatedAt || 0) >= Date.parse(latest.settingsUpdatedAt || 0));
+  return {
+    ...latest,
+    openingBalance: localSettingsNewer ? local.openingBalance : latest.openingBalance,
+    fundNotes: localSettingsNewer ? local.fundNotes : latest.fundNotes,
+    settingsRevision: localSettingsNewer ? localSettingsRevision : latestSettingsRevision,
+    settingsUpdatedAt: localSettingsNewer ? local.settingsUpdatedAt : latest.settingsUpdatedAt,
+    events: mergeRecords(latest.events, local.events),
+    transactions: mergeRecords(latest.transactions, local.transactions),
+    users: mergeRecords(latest.users, local.users),
+    revision: Math.max(latest.revision || 0, local.revision || 0),
+    schemaVersion: APP_VERSION,
+    clubName: "Fiftytwo Digital Staff Club"
+  };
+}
+
+function randomSalt() {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashPassword(password, salt) {
+  const bytes = new TextEncoder().encode(`${salt}:${password}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+function setAuthPanel(panelId) {
+  ["authLoading", "adminSetupForm", "loginForm"].forEach((id) => $(id).classList.toggle("active", id === panelId));
+  $("authMessage").textContent = "";
+}
+
+function restoreSession() {
+  const userId = sessionStorage.getItem("fiftytwo-session-user");
+  currentUser = activeUsers().find((user) => user.id === userId) || null;
+}
+
+function applyRolePermissions() {
+  const admin = isAdmin();
+  document.querySelectorAll(".admin-only").forEach((element) => { element.hidden = !admin; });
+  [$("openingBalanceInput"), $("fundNotes")].forEach((input) => { input.disabled = !admin; });
+  $("fundForm").querySelector("button[type='submit']").hidden = !admin;
+  $("currentUserName").textContent = currentUser?.displayName || currentUser?.initials || "Not signed in";
+  $("currentUserRole").textContent = currentUser ? (admin ? "Admin" : "Normal User") : "—";
+}
+
+function syncAuthScreen() {
+  if (currentUser) currentUser = activeUsers().find((user) => user.id === currentUser.id) || null;
+  if (!currentUser) restoreSession();
+  const signedIn = Boolean(currentUser);
+  $("authScreen").classList.toggle("hidden", signedIn);
+  if (signedIn) {
+    $("activeMember").value = currentUser.initials;
+    applyRolePermissions();
+    return;
+  }
+  sessionStorage.removeItem("fiftytwo-session-user");
+  if (!authReady) return setAuthPanel("authLoading");
+  setAuthPanel(activeUsers().length ? "loginForm" : "adminSetupForm");
+}
+
+async function createPasswordFields(password) {
+  const passwordSalt = randomSalt();
+  return { passwordSalt, passwordHash: await hashPassword(password, passwordSalt) };
+}
+
+async function signIn(username, password) {
+  const user = activeUsers().find((item) => item.username.toLowerCase() === username.trim().toLowerCase());
+  if (!user || await hashPassword(password, user.passwordSalt) !== user.passwordHash) return false;
+  currentUser = user;
+  sessionStorage.setItem("fiftytwo-session-user", user.id);
+  syncAuthScreen();
+  renderAll();
+  showView("dashboard");
+  return true;
+}
+
+function signOut() {
+  currentUser = null;
+  sessionStorage.removeItem("fiftytwo-session-user");
+  $("loginPassword").value = "";
+  syncAuthScreen();
+}
+
+async function openDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("fiftytwo-staff-club", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("handles");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbGet(key) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction("handles").objectStore("handles").get(key);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbSet(key, value) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction("handles", "readwrite").objectStore("handles").put(value, key);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function hasPermission(handle, mode = "readwrite", request = false) {
+  if (!handle?.queryPermission) return false;
+  const options = { mode };
+  if (await handle.queryPermission(options) === "granted") return true;
+  return request && await handle.requestPermission(options) === "granted";
+}
+
+async function readSharedData() {
+  const fileHandle = await directoryHandle.getFileHandle(DATA_FILE);
+  return parseData(JSON.parse(await (await fileHandle.getFile()).text()));
+}
+
+async function writeTextFile(handle, text) {
+  const writable = await handle.createWritable();
+  await writable.write(text);
+  await writable.close();
+}
+
+async function backupCurrentData(currentText) {
+  if (!currentText) return;
+  const backupDirectory = await directoryHandle.getDirectoryHandle("backups", { create: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const backupHandle = await backupDirectory.getFileHandle(`club-fund-data.backup-${stamp}.json`, { create: true });
+  await writeTextFile(backupHandle, currentText);
+}
+
+async function saveShared(reason = "Changes saved", options = {}) {
+  const settingsOverride = options.settingsOverride ? { ...options.settingsOverride } : null;
+  localStorage.setItem("fiftytwo-club-local", JSON.stringify(state));
+  localDataLoaded = true;
+  if (!directoryHandle) {
+    setStatus("Saved on this device", "offline");
+    toast("Saved on this device. Connect the OneDrive folder to share it.");
+    return;
+  }
+  saveChain = saveChain.then(async () => {
+    setStatus("Saving…", "saving");
+    if (!await hasPermission(directoryHandle, "readwrite", true)) throw new Error("Folder write permission was not granted.");
+    let latest = defaultData();
+    let currentText = "";
+    try {
+      const existingHandle = await directoryHandle.getFileHandle(DATA_FILE);
+      currentText = await (await existingHandle.getFile()).text();
+      latest = parseData(JSON.parse(currentText));
+    } catch (error) {
+      if (error.name !== "NotFoundError") throw error;
+    }
+    state = mergeData(latest, state);
+    if (settingsOverride) {
+      state.openingBalance = settingsOverride.openingBalance;
+      state.fundNotes = settingsOverride.fundNotes;
+      state.settingsUpdatedAt = settingsOverride.settingsUpdatedAt;
+      state.settingsRevision = Math.max(Number(latest.settingsRevision) || 0, Number(state.settingsRevision) || 0) + 1;
+    }
+    state.revision = Math.max(latest.revision || 0, state.revision || 0) + 1;
+    state.updatedAt = nowIso();
+    state.lastEditedBy = memberName();
+    await backupCurrentData(currentText);
+    const handle = await directoryHandle.getFileHandle(DATA_FILE, { create: true });
+    await writeTextFile(handle, JSON.stringify(state, null, 2));
+    localStorage.setItem("fiftytwo-club-local", JSON.stringify(state));
+    setStatus(`Saved · v${state.revision}`, "saved");
+    $("fileDetails").textContent = `${DATA_FILE} · revision ${state.revision} · last edited by ${state.lastEditedBy}`;
+    if (currentUser) currentUser = activeUsers().find((user) => user.id === currentUser.id) || null;
+    renderAll();
+    syncAuthScreen();
+    toast(reason);
+  }).catch((error) => {
+    setStatus("Save failed", "error");
+    toast(error.message || "Could not save the shared file.", true);
+    console.error(error);
+  });
+  return saveChain;
+}
+
+async function connectFolder() {
+  if (!("showDirectoryPicker" in window)) {
+    toast("This browser cannot connect directly to a folder. Use Microsoft Edge or Chrome on desktop, or use manual JSON transfer.", true);
+    showView("settings");
+    return;
+  }
+  try {
+    const handle = await window.showDirectoryPicker({ id: "fiftytwo-staff-club", mode: "readwrite" });
+    if (!await hasPermission(handle, "readwrite", true)) return;
+    directoryHandle = handle;
+    authReady = true;
+    await idbSet("clubFolder", handle);
+    try {
+      const shared = await readSharedData();
+      state = localDataLoaded ? mergeData(shared, state) : shared;
+      if (activeUsers(shared).length) state.users = shared.users;
+      localStorage.setItem("fiftytwo-club-local", JSON.stringify(state));
+      localDataLoaded = true;
+      setStatus(`Loaded · v${state.revision}`, "saved");
+      toast("Shared folder connected and latest data loaded.");
+    } catch (error) {
+      if (error.name !== "NotFoundError") throw error;
+      setStatus("Folder connected", "saved");
+      toast("Shared folder connected. The data file will be created after the first save.");
+    }
+    restoreSession();
+    renderAll();
+    syncAuthScreen();
+  } catch (error) {
+    if (error.name !== "AbortError") toast(error.message || "Folder connection failed.", true);
+  }
+}
+
+async function reloadLatest(showMessage = true) {
+  if (!directoryHandle) return toast("Connect the shared folder first.", true);
+  try {
+    if (!await hasPermission(directoryHandle, "readwrite", true)) throw new Error("Folder permission is required.");
+    const shared = await readSharedData();
+    state = mergeData(shared, state);
+    if (activeUsers(shared).length) state.users = shared.users;
+    localStorage.setItem("fiftytwo-club-local", JSON.stringify(state));
+    if (currentUser) currentUser = activeUsers().find((user) => user.id === currentUser.id) || null;
+    renderAll();
+    syncAuthScreen();
+    setStatus(`Loaded · v${state.revision}`, "saved");
+    if (showMessage) toast("Latest shared data loaded.");
+  } catch (error) { toast(error.message || "Could not reload shared data.", true); }
+}
+
+function totals(transactions = activeTransactions()) {
+  const fundContribution = transactions.filter((item) => item.type === "Fund Contribution").reduce((sum, item) => sum + Number(item.amount), 0);
+  const cashIn = transactions.filter((item) => item.type === "Cash IN").reduce((sum, item) => sum + Number(item.amount), 0);
+  const cashOut = transactions.filter((item) => item.type === "Cash OUT").reduce((sum, item) => sum + Number(item.amount), 0);
+  const personalExpense = transactions.filter((item) => item.type === "Personal Expense").reduce((sum, item) => sum + Number(item.amount), 0);
+  const reimbursement = transactions.filter((item) => item.type === "Reimbursement").reduce((sum, item) => sum + Number(item.amount), 0);
+  const cashReturn = transactions.filter((item) => item.type === "Cash Return").reduce((sum, item) => sum + Number(item.amount), 0);
+  const advanceHeld = cashIn - cashOut - cashReturn;
+  const claimDue = personalExpense - reimbursement;
+  const totalExpenses = cashOut + personalExpense;
+  const netSettlement = claimDue - advanceHeld;
+  return { fundContribution, cashIn, cashOut, personalExpense, reimbursement, cashReturn, advanceHeld, claimDue, totalExpenses, netSettlement };
+}
+
+function renderDashboard() {
+  const ledger = activeTransactions();
+  const sum = totals(ledger);
+  const accumulatedFund = state.openingBalance + sum.fundContribution;
+  $("overallBalance").textContent = fmtMoney(accumulatedFund - sum.totalExpenses);
+  $("accumulatedFund").textContent = fmtMoney(accumulatedFund);
+  $("centralBalance").textContent = fmtMoney(accumulatedFund - sum.cashIn - sum.reimbursement + sum.cashReturn);
+  $("unsettledTotal").textContent = fmtMoney(sum.advanceHeld);
+  $("claimTotal").textContent = fmtMoney(sum.claimDue);
+  $("expenseTotal").textContent = fmtMoney(sum.totalExpenses);
+  const events = activeEvents();
+  $("eventBalances").classList.toggle("empty-state", !events.length);
+  $("eventBalances").innerHTML = events.length ? events.map((event) => {
+    const item = totals(ledger.filter((tx) => tx.eventId === event.id));
+    return `<div class="balance-row"><div class="balance-name"><strong>${esc(event.name)}</strong><small>${esc(event.category)} · ${fmtDate(event.date)}</small></div><div class="balance-amount">${fmtMoney(item.advanceHeld - item.claimDue)}<small>${fmtMoney(item.advanceHeld)} advance held · ${fmtMoney(item.claimDue)} claim due</small></div></div>`;
+  }).join("") : "No events yet.";
+  const recent = [...ledger].sort((a, b) => `${b.date}${b.updatedAt}`.localeCompare(`${a.date}${a.updatedAt}`)).slice(0, 6);
+  $("recentTransactions").classList.toggle("empty-state", !recent.length);
+  $("recentTransactions").innerHTML = recent.length ? recent.map((tx) => `<div class="transaction-row"><div class="type-icon ${typeClass(tx.type)}">${["Fund Contribution", "Cash IN", "Cash Return"].includes(tx.type) ? "+" : "−"}</div><div class="transaction-copy"><strong>${esc(tx.eventId ? eventById(tx.eventId)?.name || "Deleted event" : "General Club Fund")}</strong><small>${esc(tx.member)} · ${esc(tx.type)}${tx.type === "Fund Contribution" ? ` · ${esc(tx.contributionSource || "Staff Club Member")}` : ""} · ${fmtDate(tx.date)} · ${esc(tx.description)}</small></div><div class="transaction-value ${typeClass(tx.type)}">${fmtMoney(tx.amount)}</div></div>`).join("") : "No transactions yet.";
+}
+
+function populateSelects() {
+  const members = memberNames();
+  const memberOptions = members.map((member) => `<option>${esc(member)}</option>`).join("");
+  const previousActive = currentUser?.initials || $("activeMember").value || LEGACY_MEMBERS[0];
+  const previousMemberFilter = $("filterMember").value;
+  $("activeMember").innerHTML = memberOptions;
+  $("activeMember").value = members.includes(previousActive) ? previousActive : members[0] || "";
+  $("filterMember").innerHTML = `<option value="">All members</option>${memberOptions}`;
+  if ([...$("filterMember").options].some((option) => option.value === previousMemberFilter)) $("filterMember").value = previousMemberFilter;
+  $("transactionMember").innerHTML = memberOptions;
+  $("contributorMember").innerHTML = memberOptions;
+  const eventOptions = activeEvents().sort((a, b) => a.name.localeCompare(b.name)).map((event) => `<option value="${esc(event.id)}">${esc(event.name)}</option>`).join("");
+  const currentFilter = $("filterEvent").value;
+  $("filterEvent").innerHTML = `<option value="">All events</option>${eventOptions}`;
+  if ([...$("filterEvent").options].some((option) => option.value === currentFilter)) $("filterEvent").value = currentFilter;
+  $("transactionEvent").innerHTML = `<option value="">General Club Fund (no event)</option>${eventOptions}`;
+}
+
+function filteredTransactions() {
+  const event = $("filterEvent").value;
+  const member = $("filterMember").value;
+  const type = $("filterType").value;
+  const from = $("filterFrom").value;
+  const to = $("filterTo").value;
+  return activeTransactions().filter((tx) => (!event || tx.eventId === event) && (!member || tx.member === member) && (!type || tx.type === type) && (!from || tx.date >= from) && (!to || tx.date <= to)).sort((a, b) => `${b.date}${b.updatedAt}`.localeCompare(`${a.date}${a.updatedAt}`));
+}
+
+function renderTransactions() {
+  const rows = filteredTransactions();
+  $("transactionRows").innerHTML = rows.map((tx) => { const actions = canManageTransaction(tx) ? `<div class="row-actions"><button class="icon-action" data-edit-transaction="${esc(tx.id)}">Edit</button><button class="icon-action danger" data-delete-transaction="${esc(tx.id)}">Delete</button></div>` : ""; const source = tx.type === "Fund Contribution" ? `<small>Source: ${esc(tx.contributionSource || "Staff Club Member")}${tx.contributorMember ? ` · ${esc(tx.contributorMember)}` : ""}</small>` : ""; return `<tr><td>${fmtDate(tx.date)}</td><td><strong>${esc(tx.eventId ? eventById(tx.eventId)?.name || "Deleted event" : "General Club Fund")}</strong></td><td>${esc(tx.member)}</td><td><span class="badge ${typeClass(tx.type)}">${esc(tx.type)}</span></td><td>${esc(tx.description)}${source}</td><td class="amount"><strong>${fmtMoney(tx.amount)}</strong></td><td>${actions}</td></tr>`; }).join("");
+  $("transactionEmpty").style.display = rows.length ? "none" : "block";
+}
+
+function renderEvents() {
+  const events = activeEvents().sort((a, b) => b.date.localeCompare(a.date));
+  $("eventCards").innerHTML = events.map((event) => {
+    const eventTotals = totals(activeTransactions().filter((tx) => tx.eventId === event.id));
+    return `<article class="event-card"><span class="event-category">${esc(event.category)}</span><h2>${esc(event.name)}</h2><p>${esc(event.notes || "No notes added.")}</p><div class="event-meta"><div><span>Date</span><strong>${fmtDate(event.date)}</strong></div><div><span>Advance held</span><strong>${fmtMoney(eventTotals.advanceHeld)}</strong></div><div><span>Claim due</span><strong>${fmtMoney(eventTotals.claimDue)}</strong></div></div><div class="card-actions"><button class="icon-action" data-edit-event="${esc(event.id)}">Edit</button>${isAdmin() ? `<button class="icon-action danger" data-delete-event="${esc(event.id)}">Delete</button>` : ""}</div></article>`;
+  }).join("");
+  $("eventEmpty").style.display = events.length ? "none" : "block";
+}
+
+function renderReports() {
+  const ledger = activeTransactions();
+  const summaries = memberNames().map((member) => {
+    const financial = totals(ledger.filter((tx) => tx.member === member && tx.type !== "Fund Contribution"));
+    const fundContribution = ledger.filter((tx) => tx.type === "Fund Contribution" && (tx.contributionSource || "Staff Club Member") === "Staff Club Member" && (tx.contributorMember || tx.member) === member).reduce((sum, tx) => sum + Number(tx.amount), 0);
+    return { member, ...financial, fundContribution };
+  });
+  $("memberRows").innerHTML = summaries.map((item) => { const status = settlementText(item.netSettlement); return `<tr><td><strong>${item.member}</strong></td><td class="amount">${fmtMoney(item.fundContribution)}</td><td class="amount">${fmtMoney(item.cashIn)}</td><td class="amount">${fmtMoney(item.cashOut)}</td><td class="amount">${fmtMoney(item.cashReturn)}</td><td class="amount"><strong>${fmtMoney(item.advanceHeld)}</strong></td><td class="amount">${fmtMoney(item.personalExpense)}</td><td class="amount">${fmtMoney(item.reimbursement)}</td><td class="amount"><strong>${fmtMoney(item.claimDue)}</strong></td><td><span class="settlement-status ${status.className}">${status.label}</span></td></tr>`; }).join("");
+  const grand = totals();
+  const status = settlementText(grand.netSettlement);
+  $("memberTotals").innerHTML = `<tr><td>Total</td><td class="amount">${fmtMoney(grand.fundContribution)}</td><td class="amount">${fmtMoney(grand.cashIn)}</td><td class="amount">${fmtMoney(grand.cashOut)}</td><td class="amount">${fmtMoney(grand.cashReturn)}</td><td class="amount">${fmtMoney(grand.advanceHeld)}</td><td class="amount">${fmtMoney(grand.personalExpense)}</td><td class="amount">${fmtMoney(grand.reimbursement)}</td><td class="amount">${fmtMoney(grand.claimDue)}</td><td><span class="settlement-status ${status.className}">${status.label}</span></td></tr>`;
+  $("contributionSourceSummary").innerHTML = CONTRIBUTION_SOURCES.map((source) => { const amount = ledger.filter((tx) => tx.type === "Fund Contribution" && (tx.contributionSource || "Staff Club Member") === source).reduce((sum, tx) => sum + Number(tx.amount), 0); return `<div class="balance-row"><div class="balance-name"><strong>${esc(source)}</strong></div><div class="balance-amount">${fmtMoney(amount)}</div></div>`; }).join("");
+}
+
+function renderSettings() {
+  $("openingBalanceInput").value = state.openingBalance;
+  $("fundNotes").value = state.fundNotes || "";
+  if (directoryHandle) $("fileDetails").textContent = `${DATA_FILE} · revision ${state.revision} · last edited by ${state.lastEditedBy}`;
+}
+
+function configuredUsers() { return (state.users || []).filter((user) => !user.deletedAt); }
+function canManageTransaction(tx) { return isAdmin() || tx.member === currentUser?.initials; }
+
+function renderMembers() {
+  const users = configuredUsers().sort((a, b) => Number(b.active !== false) - Number(a.active !== false) || a.initials.localeCompare(b.initials));
+  $("memberCards").innerHTML = users.map((user) => `<article class="event-card"><span class="member-status ${user.active === false ? "inactive" : ""}">${user.active === false ? "Inactive" : "Active"}</span><h2>${esc(user.displayName)}</h2><p><strong>${esc(user.initials)}</strong> · @${esc(user.username)} · ${user.role === "admin" ? "Admin" : "Normal User"}</p><div class="member-card-actions"><button class="icon-action" data-edit-member="${esc(user.id)}">Edit / reset password</button><button class="icon-action ${user.active === false ? "" : "danger"}" data-toggle-member="${esc(user.id)}">${user.active === false ? "Reactivate" : "Deactivate"}</button></div></article>`).join("");
+  $("memberEmpty").style.display = users.length ? "none" : "block";
+}
+
+function renderAll() {
+  populateSelects();
+  renderDashboard();
+  renderTransactions();
+  renderEvents();
+  renderReports();
+  renderSettings();
+  renderMembers();
+  applyRolePermissions();
+}
+
+function showView(name) {
+  if (name === "members" && !isAdmin()) name = "dashboard";
+  document.querySelectorAll(".view").forEach((view) => view.classList.toggle("active", view.id === `${name}View`));
+  document.querySelectorAll(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function openMember(id = "") {
+  if (!isAdmin()) return toast("Admin access is required.", true);
+  const user = configuredUsers().find((item) => item.id === id);
+  $("memberDialogTitle").textContent = user ? "Edit member" : "Add member";
+  $("memberId").value = user?.id || "";
+  $("memberInitials").value = user?.initials || "";
+  $("memberInitials").disabled = Boolean(user);
+  $("memberDisplayName").value = user?.displayName || "";
+  $("memberUsername").value = user?.username || "";
+  $("memberRole").value = user?.role || "user";
+  $("memberPassword").value = "";
+  $("memberError").textContent = "";
+  $("memberDialog").showModal();
+}
+
+async function toggleMember(id) {
+  if (!isAdmin()) return toast("Admin access is required.", true);
+  const user = configuredUsers().find((item) => item.id === id);
+  if (!user) return;
+  if (user.active !== false && user.id === currentUser.id) return toast("You cannot deactivate your own signed-in account.", true);
+  if (user.active !== false && user.role === "admin" && activeUsers().filter((item) => item.role === "admin").length === 1) return toast("The last active Admin cannot be deactivated.", true);
+  const activating = user.active === false;
+  if (!confirm(`${activating ? "Reactivate" : "Deactivate"} ${user.displayName}? Historical transactions will remain unchanged.`)) return;
+  user.active = activating;
+  user.updatedAt = nowIso();
+  user.updatedBy = memberName();
+  renderAll();
+  await saveShared(activating ? "Member reactivated." : "Member deactivated.");
+}
+
+function updateTransactionTypeUi() {
+  const isContribution = $("transactionType").value === "Fund Contribution";
+  $("transactionEvent").required = !isContribution;
+  $("contributionSourceFields").classList.toggle("visible", isContribution);
+  $("contributionSource").required = isContribution;
+  const staffMemberSource = isContribution && $("contributionSource").value === "Staff Club Member";
+  $("contributorMemberLabel").hidden = !staffMemberSource;
+  $("contributorMember").required = staffMemberSource;
+  $("typeHelp").textContent = TYPE_HELP[$("transactionType").value] || "";
+  if (isContribution) $("transactionEvent").value = "";
+  else if (!$("transactionEvent").value && activeEvents().length) $("transactionEvent").value = activeEvents()[0].id;
+  $("transactionMember").disabled = !isAdmin();
+  if (!isAdmin() && currentUser) $("transactionMember").value = currentUser.initials;
+}
+
+function openTransaction(id = "") {
+  const tx = state.transactions.find((item) => item.id === id);
+  if (tx && !canManageTransaction(tx)) return toast("You can only edit your own transactions.", true);
+  $("transactionDialogTitle").textContent = tx ? "Edit transaction" : "Add transaction";
+  $("transactionId").value = tx?.id || "";
+  $("transactionDate").value = tx?.date || today();
+  $("transactionEvent").value = tx?.eventId || "";
+  $("transactionMember").value = tx?.member || memberName();
+  $("transactionType").value = tx?.type || "Fund Contribution";
+  $("contributionSource").value = tx?.contributionSource || "Staff Club Bank A/C";
+  $("contributorMember").value = tx?.contributorMember || tx?.member || memberName();
+  updateTransactionTypeUi();
+  $("transactionAmount").value = tx?.amount || "";
+  $("transactionDescription").value = tx?.description || "";
+  $("transactionError").textContent = "";
+  $("transactionDialog").showModal();
+}
+
+function openEvent(id = "") {
+  const event = state.events.find((item) => item.id === id);
+  $("eventDialogTitle").textContent = event ? "Edit event" : "Create event";
+  $("eventId").value = event?.id || "";
+  $("eventName").value = event?.name || "";
+  $("eventCategory").value = event?.category || "";
+  $("eventDate").value = event?.date || today();
+  $("eventNotes").value = event?.notes || "";
+  $("eventError").textContent = "";
+  $("eventDialog").showModal();
+}
+
+async function deleteTransaction(id) {
+  const tx = state.transactions.find((item) => item.id === id && !item.deletedAt);
+  if (tx && !canManageTransaction(tx)) return toast("You can only delete your own transactions.", true);
+  if (!tx || !confirm(`Delete this ${tx.type} transaction of ${fmtMoney(tx.amount)}?\n\nA backup will be created before the shared file is updated.`)) return;
+  tx.deletedAt = tx.updatedAt = nowIso();
+  tx.updatedBy = memberName();
+  renderAll();
+  await saveShared("Transaction deleted.");
+}
+
+async function deleteEvent(id) {
+  if (!isAdmin()) return toast("Only an Admin can delete an event and its transactions.", true);
+  const event = state.events.find((item) => item.id === id && !item.deletedAt);
+  if (!event) return;
+  const linked = activeTransactions().filter((tx) => tx.eventId === id);
+  const detail = linked.length ? ` This will also delete ${linked.length} linked transaction${linked.length === 1 ? "" : "s"}.` : "";
+  if (!confirm(`Delete “${event.name}”?${detail}\n\nA backup will be created before the shared file is updated.`)) return;
+  const stamp = nowIso();
+  event.deletedAt = event.updatedAt = stamp;
+  event.updatedBy = memberName();
+  linked.forEach((tx) => { tx.deletedAt = tx.updatedAt = stamp; tx.updatedBy = memberName(); });
+  renderAll();
+  await saveShared("Event deleted.");
+}
+
+function download(content, filename, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = url; link.download = filename; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function csvCell(value) { return `"${String(value ?? "").replace(/"/g, '""')}"`; }
+function exportCsv() {
+  const header = ["Date", "Event", "Category", "Responsible Member", "Type", "Contribution Source", "Contributing Member", "Amount BDT", "Description", "Created By", "Updated By"];
+  const rows = filteredTransactions().map((tx) => { const event = eventById(tx.eventId) || {}; return [tx.date, tx.eventId ? event.name || "Deleted event" : "General Club Fund", event.category || "", tx.member, tx.type, tx.contributionSource || "", tx.contributorMember || "", tx.amount, tx.description, tx.createdBy || "", tx.updatedBy || ""]; });
+  download("\ufeff" + [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n"), `club-fund-report-${today()}.csv`, "text/csv;charset=utf-8");
+  toast("CSV report exported.");
+}
+
+function xml(value) { return esc(value); }
+function excelRow(values, numberIndexes = []) { return `<Row>${values.map((value, index) => `<Cell><Data ss:Type="${numberIndexes.includes(index) ? "Number" : "String"}">${xml(value)}</Data></Cell>`).join("")}</Row>`; }
+function exportExcel() {
+  const ledgerRows = filteredTransactions().map((tx) => { const event = eventById(tx.eventId) || {}; return excelRow([tx.date, tx.eventId ? event.name || "Deleted event" : "General Club Fund", event.category || "", tx.member, tx.type, tx.contributionSource || "", tx.contributorMember || "", Number(tx.amount), tx.description, tx.createdBy || "", tx.updatedBy || ""], [7]); }).join("");
+  const summaryRows = memberNames().map((member) => { const ledger = activeTransactions(); const sum = totals(ledger.filter((tx) => tx.member === member && tx.type !== "Fund Contribution")); sum.fundContribution = ledger.filter((tx) => tx.type === "Fund Contribution" && (tx.contributionSource || "Staff Club Member") === "Staff Club Member" && (tx.contributorMember || tx.member) === member).reduce((total, tx) => total + Number(tx.amount), 0); return excelRow([member, sum.fundContribution, sum.cashIn, sum.cashOut, sum.cashReturn, sum.advanceHeld, sum.personalExpense, sum.reimbursement, sum.claimDue, sum.netSettlement], [1, 2, 3, 4, 5, 6, 7, 8, 9]); }).join("");
+  const workbook = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Transactions"><Table>${excelRow(["Date","Event","Category","Responsible Member","Type","Contribution Source","Contributing Member","Amount BDT","Description","Created By","Updated By"])}${ledgerRows}</Table></Worksheet><Worksheet ss:Name="Member Summary"><Table>${excelRow(["Member","Fund Contribution","Club Advance","Spent from Advance","Cash Returned","Advance Held","Paid Personally","Reimbursed","Claim Due","Net Settlement (+ club owes)"])}${summaryRows}</Table></Worksheet></Workbook>`;
+  download(workbook, `club-fund-report-${today()}.xls`, "application/vnd.ms-excel");
+  toast("Excel report exported.");
+}
+
+async function init() {
+  const local = localStorage.getItem("fiftytwo-club-local");
+  if (local) { try { state = parseData(JSON.parse(local)); localDataLoaded = true; } catch { /* keep clean data */ } }
+  renderAll();
+  try {
+    const savedHandle = await idbGet("clubFolder");
+    if (savedHandle && await hasPermission(savedHandle, "readwrite", false)) {
+      directoryHandle = savedHandle;
+      authReady = true;
+      await reloadLatest(false);
+    }
+  } catch (error) { console.warn("Saved folder could not be restored", error); }
+  restoreSession();
+  syncAuthScreen();
+  renderAll();
+}
+
+document.querySelectorAll(".nav-item").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
+document.querySelectorAll("[data-view-link]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.viewLink)));
+document.querySelectorAll("[data-action='new-transaction']").forEach((button) => button.addEventListener("click", () => openTransaction()));
+document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => $(button.dataset.close).close()));
+[$("connectBtn"), $("settingsConnectBtn")].forEach((button) => button.addEventListener("click", connectFolder));
+$("reloadBtn").addEventListener("click", () => reloadLatest());
+$("newEventBtn").addEventListener("click", () => openEvent());
+$("exportCsv").addEventListener("click", exportCsv);
+$("exportExcel").addEventListener("click", exportExcel);
+$("downloadJson").addEventListener("click", () => download(JSON.stringify(state, null, 2), DATA_FILE, "application/json"));
+$("activeMember").addEventListener("change", () => localStorage.setItem("fiftytwo-active-member", memberName()));
+$("transactionType").addEventListener("change", updateTransactionTypeUi);
+$("contributionSource").addEventListener("change", updateTransactionTypeUi);
+$("logoutBtn").addEventListener("click", signOut);
+$("newMemberBtn").addEventListener("click", () => openMember());
+[$("authConnectBtn"), $("loginConnectBtn")].forEach((button) => button.addEventListener("click", async () => { await connectFolder(); syncAuthScreen(); }));
+$("authContinueBtn").addEventListener("click", () => { authReady = true; syncAuthScreen(); });
+
+$("adminSetupForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (activeUsers().length) return syncAuthScreen();
+  const initials = $("setupInitials").value.trim().toUpperCase();
+  const displayName = $("setupName").value.trim();
+  const username = $("setupUsername").value.trim();
+  const password = $("setupPassword").value;
+  if (!/^[A-Z0-9]{2,10}$/.test(initials) || !/^[A-Za-z0-9._-]{3,40}$/.test(username)) return $("authMessage").textContent = "Use 2–10 letters/numbers for initials and at least 3 valid username characters.";
+  if (password !== $("setupPasswordConfirm").value) return $("authMessage").textContent = "The passwords do not match.";
+  const stamp = nowIso();
+  const user = { id: uid("user"), initials, displayName, username, role: "admin", active: true, ...(await createPasswordFields(password)), createdAt: stamp, createdBy: initials, updatedAt: stamp, updatedBy: initials };
+  state.users.push(user);
+  currentUser = user;
+  sessionStorage.setItem("fiftytwo-session-user", user.id);
+  renderAll(); syncAuthScreen();
+  await saveShared("Initial Admin created.");
+});
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("authMessage").textContent = "";
+  if (!await signIn($("loginUsername").value, $("loginPassword").value)) $("authMessage").textContent = "Incorrect username or password, or the account is inactive.";
+});
+
+$("memberCards").addEventListener("click", (event) => {
+  const edit = event.target.closest("[data-edit-member]");
+  const toggle = event.target.closest("[data-toggle-member]");
+  if (edit) openMember(edit.dataset.editMember);
+  if (toggle) toggleMember(toggle.dataset.toggleMember);
+});
+
+$("memberForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!isAdmin()) return $("memberError").textContent = "Admin access is required.";
+  const id = $("memberId").value;
+  const existing = configuredUsers().find((user) => user.id === id);
+  const initials = (existing?.initials || $("memberInitials").value).trim().toUpperCase();
+  const displayName = $("memberDisplayName").value.trim();
+  const username = $("memberUsername").value.trim();
+  const role = $("memberRole").value;
+  const password = $("memberPassword").value;
+  if (!/^[A-Z0-9]{2,10}$/.test(initials) || !/^[A-Za-z0-9._-]{3,40}$/.test(username) || !["admin", "user"].includes(role)) return $("memberError").textContent = "Check the initials, username and role.";
+  if (!existing && password.length < 8) return $("memberError").textContent = "A new member needs a password of at least 8 characters.";
+  if (password && password.length < 8) return $("memberError").textContent = "The password must contain at least 8 characters.";
+  const duplicate = configuredUsers().find((user) => user.id !== id && (user.initials.toLowerCase() === initials.toLowerCase() || user.username.toLowerCase() === username.toLowerCase()));
+  if (duplicate) return $("memberError").textContent = "Those initials or that username are already in use.";
+  if (existing?.role === "admin" && role !== "admin" && existing.active !== false && activeUsers().filter((user) => user.role === "admin").length === 1) return $("memberError").textContent = "The last active Admin cannot be changed to Normal User.";
+  const stamp = nowIso();
+  const record = { ...(existing || {}), id: existing?.id || uid("user"), initials, displayName, username, role, active: existing?.active !== false, createdAt: existing?.createdAt || stamp, createdBy: existing?.createdBy || memberName(), updatedAt: stamp, updatedBy: memberName() };
+  if (password) Object.assign(record, await createPasswordFields(password));
+  if (existing) Object.assign(existing, record); else state.users.push(record);
+  if (currentUser?.id === record.id) currentUser = record;
+  $("memberDialog").close(); renderAll(); syncAuthScreen();
+  await saveShared(existing ? "Member updated." : "Member added.");
+});
+
+$("changePasswordForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentUser) return;
+  const current = $("currentPassword").value;
+  const next = $("newPassword").value;
+  if (await hashPassword(current, currentUser.passwordSalt) !== currentUser.passwordHash) return toast("Current password is incorrect.", true);
+  if (next.length < 8 || next !== $("confirmNewPassword").value) return toast("New passwords must match and contain at least 8 characters.", true);
+  Object.assign(currentUser, await createPasswordFields(next), { updatedAt: nowIso(), updatedBy: memberName() });
+  $("changePasswordForm").reset();
+  await saveShared("Password changed.");
+});
+
+[$("filterEvent"), $("filterMember"), $("filterType"), $("filterFrom"), $("filterTo")].forEach((input) => input.addEventListener("change", renderTransactions));
+$("clearFilters").addEventListener("click", () => { ["filterEvent", "filterMember", "filterType", "filterFrom", "filterTo"].forEach((id) => $(id).value = ""); renderTransactions(); });
+
+$("transactionRows").addEventListener("click", (event) => {
+  const edit = event.target.closest("[data-edit-transaction]");
+  const remove = event.target.closest("[data-delete-transaction]");
+  if (edit) openTransaction(edit.dataset.editTransaction);
+  if (remove) deleteTransaction(remove.dataset.deleteTransaction);
+});
+
+$("eventCards").addEventListener("click", (event) => {
+  const edit = event.target.closest("[data-edit-event]");
+  const remove = event.target.closest("[data-delete-event]");
+  if (edit) openEvent(edit.dataset.editEvent);
+  if (remove) deleteEvent(remove.dataset.deleteEvent);
+});
+
+$("transactionForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const amount = Number($("transactionAmount").value);
+  const transactionType = $("transactionType").value;
+  const eventRequired = transactionType !== "Fund Contribution";
+  const contributionSource = $("contributionSource").value;
+  const contributorMember = contributionSource === "Staff Club Member" ? $("contributorMember").value : "";
+  if ((eventRequired && !$("transactionEvent").value) || !memberNames().includes($("transactionMember").value) || !TX_TYPES.includes(transactionType) || !(amount > 0) || (transactionType === "Fund Contribution" && (!CONTRIBUTION_SOURCES.includes(contributionSource) || (contributionSource === "Staff Club Member" && !memberNames().includes(contributorMember))))) {
+    $("transactionError").textContent = "Complete all required fields and enter a positive amount.";
+    return;
+  }
+  const related = activeTransactions().filter((item) => item.id !== $("transactionId").value && item.member === $("transactionMember").value && item.eventId === $("transactionEvent").value);
+  const available = totals(related);
+  if (["Cash OUT", "Cash Return"].includes(transactionType) && amount > available.advanceHeld + 0.005) {
+    $("transactionError").textContent = `Only ${fmtMoney(Math.max(available.advanceHeld, 0))} of club advance is available. Use Personal Expense for money paid by the member.`;
+    return;
+  }
+  if (transactionType === "Reimbursement" && amount > available.claimDue + 0.005) {
+    $("transactionError").textContent = `Only ${fmtMoney(Math.max(available.claimDue, 0))} of personal claim is outstanding for this member and event.`;
+    return;
+  }
+  const stamp = nowIso();
+  const id = $("transactionId").value;
+  const existing = state.transactions.find((item) => item.id === id);
+  const record = {
+    ...(existing || {}), id: id || uid("tx"), date: $("transactionDate").value,
+    eventId: $("transactionEvent").value, member: $("transactionMember").value,
+    type: transactionType, amount, description: $("transactionDescription").value.trim(),
+    contributionSource: transactionType === "Fund Contribution" ? contributionSource : "",
+    contributorMember: transactionType === "Fund Contribution" ? contributorMember : "",
+    createdAt: existing?.createdAt || stamp, createdBy: existing?.createdBy || memberName(), updatedAt: stamp, updatedBy: memberName()
+  };
+  if (existing) Object.assign(existing, record); else state.transactions.push(record);
+  $("transactionDialog").close(); renderAll();
+  await saveShared(existing ? "Transaction updated." : "Transaction added.");
+});
+
+$("eventForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = $("eventName").value.trim();
+  const category = $("eventCategory").value.trim();
+  if (!name || !category || !$("eventDate").value) { $("eventError").textContent = "Name, category, and date are required."; return; }
+  const duplicate = activeEvents().find((item) => item.name.toLowerCase() === name.toLowerCase() && item.id !== $("eventId").value);
+  if (duplicate) { $("eventError").textContent = "An event with this name already exists."; return; }
+  const stamp = nowIso();
+  const id = $("eventId").value;
+  const existing = state.events.find((item) => item.id === id);
+  const record = {
+    ...(existing || {}), id: id || uid("event"), name, category, date: $("eventDate").value,
+    notes: $("eventNotes").value.trim(), createdAt: existing?.createdAt || stamp,
+    createdBy: existing?.createdBy || memberName(), updatedAt: stamp, updatedBy: memberName()
+  };
+  if (existing) Object.assign(existing, record); else state.events.push(record);
+  $("eventDialog").close(); renderAll();
+  await saveShared(existing ? "Event updated." : "Event created.");
+});
+
+$("fundForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!isAdmin()) return toast("Admin access is required to change the opening fund.", true);
+  const opening = Number($("openingBalanceInput").value);
+  if (opening < 0) return toast("Opening fund cannot be negative.", true);
+  const settingsOverride = {
+    openingBalance: opening,
+    fundNotes: $("fundNotes").value.trim(),
+    settingsUpdatedAt: nowIso()
+  };
+  Object.assign(state, settingsOverride);
+  renderAll();
+  await saveShared("Opening club fund saved.", { settingsOverride });
+});
+
+$("importJson").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const incoming = parseData(JSON.parse(await file.text()));
+    if (!confirm(`Import ${activeEvents(incoming).length} events and ${activeTransactions(incoming).length} transactions? Existing records will be merged by their latest edit time.`)) return;
+    state = mergeData(state, incoming);
+    renderAll();
+    await saveShared("Data imported and merged.");
+  } catch (error) { toast(error.message || "The JSON file could not be imported.", true); }
+  finally { event.target.value = ""; }
+});
+
+window.addEventListener("focus", () => { if (directoryHandle) reloadLatest(false); });
+init();
+
+  </script>
+</body>
+</html>
